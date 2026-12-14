@@ -4,7 +4,9 @@ Browse fonts on your e-reader and download them with one tap:
 
 - **Nico Verbruggen's e-reader fonts**: the [ebook-fonts](https://github.com/nicoverbruggen/ebook-fonts)
   collection by the author of Kobalt (Libron, Readerly, Cartisse, NV Garamond and 40 more),
-  tuned for e-ink. Core (9) and Extra (35) collections, from the latest release.
+  tuned for e-ink. Core (9) and Extra (35) collections, from the latest release, plus
+  **his own typefaces** at their newest versions straight from their repos: Amaron,
+  Amaron Text, Libron, Readerly, Cartisse and Sourcerer.
 - **About 1,900 Google Fonts**
 
 - Browse by **Serif, Sans serif, Display, Handwriting, Monospace**, or **Search** by name

@@ -64,6 +64,35 @@ Catalog.NV_COLLECTIONS = {
     { id = "extra", name = "Extra collection" },
 }
 
+-- His own typefaces, released from their own repos (newer than, or not yet in, the collection).
+-- Plain builds, like the collection: R = relaxed line height, H = autohinted, KF = Kobo's reader.
+Catalog.NV_OWN_RELEASE_URL = "https://api.github.com/repos/nicoverbruggen/%s/releases/latest"
+Catalog.NV_OWN = {
+    { repo = "amaron", family = "Amaron", asset = "Amaron.zip" },
+    { repo = "amaron", family = "Amaron Text", asset = "Amaron_Text.zip" },
+    { repo = "libron", family = "Libron", asset = "Libron.zip" },
+    { repo = "readerly", family = "Readerly", asset = "Readerly.zip" },
+    { repo = "cartisse", family = "Cartisse", asset = "Cartisse.zip" },
+    { repo = "sourcerer", family = "Sourcerer", asset = "Sourcerer.zip" },
+}
+
+-- From a GitHub release, the entry for one of NV_OWN, or nil if its asset is missing.
+function Catalog.ownFromRelease(own, release)
+    for _, a in ipairs(type(release) == "table" and release.assets or {}) do
+        if a.name == own.asset and a.browser_download_url then
+            return {
+                family = own.family, collection = "His own typefaces", version = release.tag_name,
+                zip_url = a.browser_download_url, size = a.size or 0,
+            }
+        end
+    end
+end
+
+function Catalog.isFontFile(name)
+    local ext = name:lower():match("%.(%w+)$")
+    return ext == "ttf" or ext == "otf"
+end
+
 -- "NV_Publica_Wide-Bold.ttf" -> "NV Publica Wide" (matches the release manifest's family names)
 function Catalog.nvFamily(file_name)
     return (file_name:gsub("%-[^%-]*%.%w+$", ""):gsub("_", " "))

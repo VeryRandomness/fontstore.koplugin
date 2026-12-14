@@ -147,6 +147,14 @@ function FontStore:fetchNV(done)
             if not (body and ok2 and type(listing) == "table") then break end
             nv[c.id] = Catalog.groupNV(listing, c.name)
         end
+        nv.own = {}
+        for __, own in ipairs(tag and Catalog.NV_OWN or {}) do
+            local rel
+            body, err = httpGet(string.format(Catalog.NV_OWN_RELEASE_URL, own.repo))
+            ok, rel = pcall(rapidjson.decode, body or "")
+            local entry = body and ok and Catalog.ownFromRelease(own, rel)
+            if entry then nv.own[#nv.own + 1] = entry end -- a missing asset just drops that font
+        end
         UIManager:close(msg)
         if not (nv.core and nv.extra) then
             UIManager:show(InfoMessage:new{ text = T(_("Could not download the font list.\n\n%1"), err or "") })
@@ -165,7 +173,13 @@ end
 
 function FontStore:showNV()
     local function show(nv)
-        local items = {}
+        local items = {
+            {
+                text = _("His own typefaces (newest)"),
+                mandatory = tostring(#nv.own),
+                sub_item_table = self:fontItems(nv.own),
+            },
+        }
         for __, c in ipairs(Catalog.NV_COLLECTIONS) do
             items[#items + 1] = {
                 text = _(c.name),
@@ -176,7 +190,8 @@ function FontStore:showNV()
         self:pushItems(_("Nico Verbruggen's e-reader fonts"), items)
     end
     self.nv = self.nv or loadCache(NV_FILE, NV_MAX_AGE)
-    if self.nv then show(self.nv) else self:fetchNV(show) end
+    -- Caches from v1.1.x have no `own` list: refetch.
+    if self.nv and self.nv.own then show(self.nv) else self:fetchNV(show) end
 end
 
 function FontStore:onShowFontStore()
@@ -224,7 +239,7 @@ function FontStore:showMenu(fonts)
                 end
                 add(fonts)
                 local nv = self:knownNV()
-                add(nv.core); add(nv.extra)
+                add(nv.own); add(nv.core); add(nv.extra)
                 self:pushList(_("Installed"), installed)
             end,
         },
@@ -283,8 +298,8 @@ function FontStore:promptSearch()
                     UIManager:close(dialog)
                     if q ~= "" then
                         local nv = self:knownNV()
-                        local results = Catalog.search(nv.core or {}, q)
-                        for __, list in ipairs({ nv.extra or {}, self.fonts }) do
+                        local results = Catalog.search(nv.own or {}, q)
+                        for __, list in ipairs({ nv.core or {}, nv.extra or {}, self.fonts }) do
                             for __, f in ipairs(Catalog.search(list, q)) do results[#results + 1] = f end
                         end
                         self:pushList(T(_("Search: %1"), q), results)
@@ -307,6 +322,15 @@ function FontStore:onFontTapped(f)
                 self.menu:updateItems()
                 UIManager:askForRestart(_("Font deleted. Restart KOReader to update the font list?"))
             end,
+        })
+        return
+    end
+    if f.zip_url then -- his own typefaces: one release zip
+        UIManager:show(ConfirmBox:new{
+            text = T(_("%1\n%2 · version %3\n\nDownload %4?"), f.family, _(f.collection),
+                (f.version or ""):gsub("^v", ""), Catalog.humanSize(f.size)),
+            ok_text = _("Download"),
+            ok_callback = function() NetworkMgr:runWhenOnline(function() self:downloadZip(f) end) end,
         })
         return
     end
@@ -349,6 +373,41 @@ function FontStore:onFontTapped(f)
             ok_callback = function() self:download(f, files) end,
         })
     end)
+end
+
+function FontStore:downloadZip(f)
+    local dir = familyDir(f.family)
+    util.makePath(dir)
+    local zip = dir .. "/.download.zip" -- dot-prefixed: FontList skips it
+    local msg = InfoMessage:new{ text = T(_("Downloading %1…"), f.family) }
+    UIManager:show(msg)
+    UIManager:forceRePaint()
+    local ok, err = httpGet(f.zip_url, zip)
+    UIManager:close(msg)
+    local count = 0
+    if ok then
+        local reader = require("ffi/archiver").Reader:new()
+        ok = reader:open(zip)
+        if ok then
+            for entry in reader:iterate() do
+                local name = entry.path:match("[^/]+$")
+                if entry.mode == "file" and name and Catalog.isFontFile(name) and name:sub(1, 1) ~= "." then
+                    if not reader:extractToPath(entry.path, dir .. "/" .. name) then ok = false; break end
+                    count = count + 1
+                end
+            end
+            reader:close()
+        end
+        err = err or (not ok and _("Could not unpack the download.")) or nil
+    end
+    os.remove(zip)
+    if not ok or count == 0 then
+        ffiutil.purgeDir(dir) -- never leave a half-installed family behind
+        UIManager:show(InfoMessage:new{ text = T(_("Download failed.\n\n%1"), err or _("No font files in the download.")) })
+        return
+    end
+    if self.menu then self.menu:updateItems() end
+    UIManager:askForRestart(T(_("%1 installed. Restart KOReader now to use it?"), f.family))
 end
 
 function FontStore:download(f, files)

@@ -46,3 +46,14 @@ end)() do
     assert(not line:match("for%s+_%s*,"), "main.lua:" .. line_no .. " shadows gettext `_`")
 end
 print("gettext ok")
+
+-- His own typefaces from GitHub releases
+local own = C.ownFromRelease(C.NV_OWN[1], { tag_name = "v0.26", assets = {
+    { name = "Amaron_R.zip", browser_download_url = "r", size = 1 },
+    { name = "Amaron.zip", browser_download_url = "plain", size = 484000 },
+} })
+assert(own and own.zip_url == "plain" and own.version == "v0.26" and own.family == "Amaron")
+assert(C.ownFromRelease(C.NV_OWN[1], { assets = {} }) == nil)
+assert(C.ownFromRelease(C.NV_OWN[1], nil) == nil)
+assert(C.isFontFile("A-Bold.TTF") and not C.isFontFile("LICENSE.txt"))
+print("own ok")
