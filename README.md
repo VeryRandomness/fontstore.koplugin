@@ -1,0 +1,37 @@
+# Font store (KOReader plugin)
+
+Browse about 1,900 Google Fonts on your e-reader and download them with one tap.
+
+- Browse by **Serif, Sans serif, Display, Handwriting, Monospace**, or **Search** by name
+- Installed fonts get a ✓. Tap an installed font to delete it
+- Shows the download size before downloading
+- Fonts appear in KOReader's font menu after a restart (it offers to restart for you)
+- Can be bound to a gesture: *Font store* under General actions
+
+Open it from the top menu: **Tools → More tools → Font store**.
+
+## Where fonts go
+
+On Kobo: `/mnt/onboard/fonts/<Family>/` (Kobo's own font folder, which survives KOReader
+reinstalls). Elsewhere: `koreader/fonts/<Family>/`.
+
+## Where fonts come from
+
+- Font list: the [Fontsource API](https://fontsource.org/docs/api) (Google Fonts only), cached for 30 days.
+- Font files: the official [google/fonts](https://github.com/google/fonts) repository, unmodified.
+  Most fonts are open licenses (OFL / Apache / UFL), and the license is in that repo.
+
+Many Google Fonts are *variable fonts* (one file, all weights). KOReader 2026.07+ uses
+their real weights; older versions use the regular weight and fake bold.
+
+GitHub allows 60 lookups per hour without an account (one per font you open), which is plenty
+for normal use.
+
+## Install
+
+- **Plugin store (AppStore):** Plugins tab → gear → Install plugin from URL → owner `VeryRandomness`, repository `fontstore.koplugin`
+- **By hand:** copy this folder to `.adds/koreader/plugins/fontstore.koplugin` and restart KOReader.
+
+## Test
+
+`luajit spec/selfcheck.lua`
