@@ -33,9 +33,16 @@ local nv = C.groupNV({
     { type = "file", name = "Libron-Bold.ttf", size = 5, download_url = "b" },
     { type = "file", name = "NV_Bitter-Bold.ttf", size = 20, download_url = "c" },
     { type = "file", name = "README.md", size = 1, download_url = "d" },
-}, "Core collection")
-assert(#nv == 2 and nv[1].family == "Libron" and nv[2].family == "NV Bitter")
-assert(#nv[2].files == 2 and nv[2].size == 30 and nv[2].collection == "Core collection")
+}, "Core collection", "core")
+assert(#nv == 2 and nv[1].family == "Libron R" and nv[2].family == "NV Bitter R")
+assert(nv[2].legacy == "NV Bitter" and nv[2].prefix == "NV_Bitter_R-" and nv[2].zip == "core")
+assert(nv[2].styles == 2 and nv[2].size == 30 and nv[2].collection == "Core collection")
+assert(C.wantEntry("NV_Bitter_R-Bold.ttf", "NV_Bitter_R-"))
+assert(not C.wantEntry("NV_Bitter_Rx-Bold.ttf", "NV_Bitter_R-"))
+assert(not C.wantEntry("NV_Charis_R-Bold.ttf", "NV_Bitter_R-"))
+assert(not C.wantEntry("LICENSE.txt", nil) and C.wantEntry("A.ttf", nil) and not C.wantEntry(".A.ttf", nil))
+assert(C.releaseAsset({ assets = { { name = "relaxed-core-fonts.zip", browser_download_url = "u", size = 5 } } },
+    "relaxed-core-fonts.zip").url == "u")
 print("nv ok")
 
 -- `_` is gettext in main.lua: a loop variable named `_` shadows it and crashes the menu (v1.1.0 bug).
@@ -49,10 +56,10 @@ print("gettext ok")
 
 -- His own typefaces from GitHub releases
 local own = C.ownFromRelease(C.NV_OWN[1], { tag_name = "v0.26", assets = {
-    { name = "Amaron_R.zip", browser_download_url = "r", size = 1 },
     { name = "Amaron.zip", browser_download_url = "plain", size = 484000 },
+    { name = "Amaron_R.zip", browser_download_url = "r", size = 1 },
 } })
-assert(own and own.zip_url == "plain" and own.version == "v0.26" and own.family == "Amaron")
+assert(own and own.zip_url == "r" and own.version == "v0.26" and own.family == "Amaron R" and own.legacy == "Amaron")
 assert(C.ownFromRelease(C.NV_OWN[1], { assets = {} }) == nil)
 assert(C.ownFromRelease(C.NV_OWN[1], nil) == nil)
 assert(C.isFontFile("A-Bold.TTF") and not C.isFontFile("LICENSE.txt"))

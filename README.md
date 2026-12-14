@@ -4,9 +4,9 @@ Browse fonts on your e-reader and download them with one tap:
 
 - **Nico Verbruggen's e-reader fonts**: the [ebook-fonts](https://github.com/nicoverbruggen/ebook-fonts)
   collection by the author of Kobalt (Libron, Readerly, Cartisse, NV Garamond and 40 more),
-  tuned for e-ink. Core (9) and Extra (35) collections, from the latest release, plus
-  **his own typefaces** at their newest versions straight from their repos: Amaron,
-  Amaron Text, Libron, Readerly, Cartisse and Sourcerer.
+  tuned for e-ink, in his **relaxed (R) builds** that he recommends for KOReader. Core (9)
+  and Extra (35) collections from the latest release, plus **his own typefaces** at their
+  newest versions: Amaron R, Libron R and Amaron Text (which has no R build).
 - **About 1,900 Google Fonts**
 
 - Browse by **Serif, Sans serif, Display, Handwriting, Monospace**, or **Search** by name
@@ -24,9 +24,11 @@ reinstalls). Elsewhere: `koreader/fonts/<Family>/`.
 
 ## Where fonts come from
 
-- Nico Verbruggen's fonts: the plain "NV" builds from the latest
-  [ebook-fonts release](https://github.com/nicoverbruggen/ebook-fonts/releases) (the "KF" builds
-  only add fixes for Kobo's own reader, not KOReader). List refreshed weekly. All OFL or similar;
+- Nico Verbruggen's fonts: the relaxed builds from the latest
+  [ebook-fonts release](https://github.com/nicoverbruggen/ebook-fonts/releases) (35% line height,
+  family names end in " R"). They ship as one zip per collection (Core 5 MB, Extra 20 MB): the
+  first font from a collection downloads its zip once, and it is kept in
+  `koreader/cache/fontstore` so the rest install instantly. List refreshed weekly. All OFL or similar;
   please star or [sponsor](https://nicoverbruggen.be/sponsor) his work if you use them.
 - Font list: the [Fontsource API](https://fontsource.org/docs/api) (Google Fonts only), cached for 30 days.
 - Font files: the official [google/fonts](https://github.com/google/fonts) repository, unmodified.

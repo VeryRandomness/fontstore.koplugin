@@ -25,6 +25,8 @@ local CATALOG_FILE = DataStorage:getSettingsDir() .. "/fontstore_catalog.json"
 local CATALOG_MAX_AGE = 30 * 24 * 3600
 local NV_FILE = DataStorage:getSettingsDir() .. "/fontstore_nv.json"
 local NV_MAX_AGE = 7 * 24 * 3600
+-- His collection zips, kept so installing more fonts from a collection doesn't re-download it.
+local NV_ZIP_DIR = DataStorage:getDataDir() .. "/cache/fontstore"
 
 -- Kobo sets EXT_FONT_DIR=/mnt/onboard/fonts (the usual sideload folder, survives KOReader
 -- reinstalls); elsewhere fall back to KOReader's own fonts folder. Both are scanned recursively.
@@ -145,7 +147,12 @@ function FontStore:fetchNV(done)
             body, err = httpGet(string.format(Catalog.NV_DIR_URL, c.id, tag))
             local ok2, listing = pcall(rapidjson.decode, body or "")
             if not (body and ok2 and type(listing) == "table") then break end
-            nv[c.id] = Catalog.groupNV(listing, c.name)
+            nv[c.id] = Catalog.groupNV(listing, c.name, c.id)
+        end
+        nv.tag = tag
+        nv.zips = {}
+        for __, c in ipairs(Catalog.NV_COLLECTIONS) do
+            nv.zips[c.id] = Catalog.releaseAsset(release, string.format(Catalog.NV_RELAXED_ASSET, c.id))
         end
         nv.own = {}
         for __, own in ipairs(tag and Catalog.NV_OWN or {}) do
@@ -156,7 +163,7 @@ function FontStore:fetchNV(done)
             if entry then nv.own[#nv.own + 1] = entry end -- a missing asset just drops that font
         end
         UIManager:close(msg)
-        if not (nv.core and nv.extra) then
+        if not (nv.core and nv.extra and nv.zips.core and nv.zips.extra) then
             UIManager:show(InfoMessage:new{ text = T(_("Could not download the font list.\n\n%1"), err or "") })
             return
         end
@@ -190,8 +197,8 @@ function FontStore:showNV()
         self:pushItems(_("Nico Verbruggen's e-reader fonts"), items)
     end
     self.nv = self.nv or loadCache(NV_FILE, NV_MAX_AGE)
-    -- Caches from v1.1.x have no `own` list: refetch.
-    if self.nv and self.nv.own then show(self.nv) else self:fetchNV(show) end
+    -- Caches from before v1.3.0 list plain builds: refetch.
+    if self.nv and self.nv.zips then show(self.nv) else self:fetchNV(show) end
 end
 
 function FontStore:onShowFontStore()
@@ -231,10 +238,19 @@ function FontStore:showMenu(fonts)
         {
             text = _("Installed"),
             callback = function()
-                local installed = {}
+                local installed, seen = {}, {}
+                local function put(f)
+                    -- Libron R is both in his own releases and in the collection: list it once
+                    if not seen[f.family] and isInstalled(f.family) then
+                        seen[f.family] = true
+                        installed[#installed + 1] = f
+                    end
+                end
                 local function add(list)
                     for __, f in ipairs(list or {}) do
-                        if isInstalled(f.family) then installed[#installed + 1] = f end
+                        put(f)
+                        -- plain builds from v1.2.0 and earlier: listed so they can be deleted
+                        if f.legacy then put({ family = f.legacy }) end
                     end
                 end
                 add(fonts)
@@ -334,12 +350,20 @@ function FontStore:onFontTapped(f)
         })
         return
     end
-    if f.files then -- Nico Verbruggen's fonts: file list already known
+    if f.zip then -- his collection: R build, from the collection zip
+        local zip = self.nv and self.nv.zips and self.nv.zips[f.zip]
+        if not zip then return end
+        local cached = util.fileExists(self:nvZipPath(f.zip))
         UIManager:show(ConfirmBox:new{
-            text = T(_("%1\n%2 · %3 styles\n\nDownload %4?"), f.family, _(f.collection),
-                #f.files, Catalog.humanSize(f.size)),
-            ok_text = _("Download"),
-            ok_callback = function() NetworkMgr:runWhenOnline(function() self:download(f, f.files) end) end,
+            text = T(_("%1\n%2 · %3 styles · about %4"), f.family, _(f.collection), f.styles, Catalog.humanSize(f.size))
+                .. "\n\n" .. (cached and _("Install it?")
+                    or T(_("This downloads the whole collection once (%1), so later fonts from it install instantly."),
+                        Catalog.humanSize(zip.size))),
+            ok_text = cached and _("Install") or _("Download"),
+            ok_callback = function()
+                if cached then return self:installFromCollection(f) end
+                NetworkMgr:runWhenOnline(function() self:installFromCollection(f) end)
+            end,
         })
         return
     end
@@ -375,39 +399,77 @@ function FontStore:onFontTapped(f)
     end)
 end
 
-function FontStore:downloadZip(f)
+-- Extracts the font files (starting with prefix, if given) from zip into f's folder.
+-- Returns true, or nil + error after cleaning up the folder.
+local function installFromZip(f, zip, prefix)
     local dir = familyDir(f.family)
     util.makePath(dir)
-    local zip = dir .. "/.download.zip" -- dot-prefixed: FontList skips it
+    local reader = require("ffi/archiver").Reader:new()
+    local ok, count = reader:open(zip), 0
+    if ok then
+        for entry in reader:iterate() do
+            local name = entry.path:match("[^/]+$")
+            if entry.mode == "file" and name and Catalog.wantEntry(name, prefix) then
+                if not reader:extractToPath(entry.path, dir .. "/" .. name) then ok = false; break end
+                count = count + 1
+            end
+        end
+        reader:close()
+    end
+    if ok and count > 0 then return true end
+    ffiutil.purgeDir(dir) -- never leave a half-installed family behind
+    return nil, ok and _("No font files in the download.") or _("Could not unpack the download.")
+end
+
+function FontStore:installed(f)
+    if self.menu then self.menu:updateItems() end
+    UIManager:askForRestart(T(_("%1 installed. Restart KOReader now to use it?"), f.family))
+end
+
+function FontStore:failed(err)
+    UIManager:show(InfoMessage:new{ text = T(_("Download failed.\n\n%1"), err or "") })
+end
+
+function FontStore:downloadZip(f)
+    util.makePath(NV_ZIP_DIR)
+    local zip = NV_ZIP_DIR .. "/download.zip.part"
     local msg = InfoMessage:new{ text = T(_("Downloading %1…"), f.family) }
     UIManager:show(msg)
     UIManager:forceRePaint()
     local ok, err = httpGet(f.zip_url, zip)
     UIManager:close(msg)
-    local count = 0
-    if ok then
-        local reader = require("ffi/archiver").Reader:new()
-        ok = reader:open(zip)
-        if ok then
-            for entry in reader:iterate() do
-                local name = entry.path:match("[^/]+$")
-                if entry.mode == "file" and name and Catalog.isFontFile(name) and name:sub(1, 1) ~= "." then
-                    if not reader:extractToPath(entry.path, dir .. "/" .. name) then ok = false; break end
-                    count = count + 1
-                end
-            end
-            reader:close()
-        end
-        err = err or (not ok and _("Could not unpack the download.")) or nil
-    end
+    if ok then ok, err = installFromZip(f, zip) end
     os.remove(zip)
-    if not ok or count == 0 then
-        ffiutil.purgeDir(dir) -- never leave a half-installed family behind
-        UIManager:show(InfoMessage:new{ text = T(_("Download failed.\n\n%1"), err or _("No font files in the download.")) })
-        return
+    if ok then self:installed(f) else self:failed(err) end
+end
+
+function FontStore:nvZipPath(collection_id)
+    return string.format("%s/%s-relaxed-%s.zip", NV_ZIP_DIR, self.nv.tag, collection_id)
+end
+
+function FontStore:installFromCollection(f)
+    local path = self:nvZipPath(f.zip)
+    if not util.fileExists(path) then
+        local zip = self.nv.zips[f.zip]
+        util.makePath(NV_ZIP_DIR)
+        -- drop zips from older releases
+        for name in lfs.dir(NV_ZIP_DIR) do
+            if name:match("%-relaxed%-" .. f.zip .. "%.zip$") then os.remove(NV_ZIP_DIR .. "/" .. name) end
+        end
+        local msg = InfoMessage:new{ text = T(_("Downloading %1 (%2)…\nThis is only needed once."),
+            _(f.collection), Catalog.humanSize(zip.size)) }
+        UIManager:show(msg)
+        UIManager:forceRePaint()
+        local ok, err = httpGet(zip.url, path .. ".part")
+        UIManager:close(msg)
+        if ok then ok = os.rename(path .. ".part", path) end
+        if not ok then
+            os.remove(path .. ".part")
+            return self:failed(err)
+        end
     end
-    if self.menu then self.menu:updateItems() end
-    UIManager:askForRestart(T(_("%1 installed. Restart KOReader now to use it?"), f.family))
+    local ok, err = installFromZip(f, path, f.prefix)
+    if ok then self:installed(f) else self:failed(err) end
 end
 
 function FontStore:download(f, files)
@@ -427,8 +489,7 @@ function FontStore:download(f, files)
             return
         end
     end
-    if self.menu then self.menu:updateItems() end
-    UIManager:askForRestart(T(_("%1 installed. Restart KOReader now to use it?"), f.family))
+    self:installed(f)
 end
 
 return FontStore
