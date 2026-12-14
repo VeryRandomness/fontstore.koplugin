@@ -37,3 +37,12 @@ local nv = C.groupNV({
 assert(#nv == 2 and nv[1].family == "Libron" and nv[2].family == "NV Bitter")
 assert(#nv[2].files == 2 and nv[2].size == 30 and nv[2].collection == "Core collection")
 print("nv ok")
+
+-- `_` is gettext in main.lua: a loop variable named `_` shadows it and crashes the menu (v1.1.0 bug).
+for line_no, line in io.lines("main.lua") and (function()
+    local n, it = 0, io.lines("main.lua")
+    return function() local l = it(); if l then n = n + 1; return n, l end end
+end)() do
+    assert(not line:match("for%s+_%s*,"), "main.lua:" .. line_no .. " shadows gettext `_`")
+end
+print("gettext ok")

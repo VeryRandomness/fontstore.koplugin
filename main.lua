@@ -141,7 +141,7 @@ function FontStore:fetchNV(done)
         body, err = httpGet(Catalog.NV_RELEASE_URL)
         local ok, release = pcall(rapidjson.decode, body or "")
         local tag = body and ok and type(release) == "table" and release.tag_name
-        for _, c in ipairs(tag and Catalog.NV_COLLECTIONS or {}) do
+        for __, c in ipairs(tag and Catalog.NV_COLLECTIONS or {}) do
             body, err = httpGet(string.format(Catalog.NV_DIR_URL, c.id, tag))
             local ok2, listing = pcall(rapidjson.decode, body or "")
             if not (body and ok2 and type(listing) == "table") then break end
@@ -166,7 +166,7 @@ end
 function FontStore:showNV()
     local function show(nv)
         local items = {}
-        for _, c in ipairs(Catalog.NV_COLLECTIONS) do
+        for __, c in ipairs(Catalog.NV_COLLECTIONS) do
             items[#items + 1] = {
                 text = _(c.name),
                 mandatory = tostring(#nv[c.id]),
@@ -191,7 +191,7 @@ end
 
 function FontStore:fontItems(list)
     local items = {}
-    for _, f in ipairs(list) do
+    for __, f in ipairs(list) do
         items[#items + 1] = {
             text = f.family,
             mandatory_func = function() return isInstalled(f.family) and "✓" or nil end,
@@ -218,7 +218,7 @@ function FontStore:showMenu(fonts)
             callback = function()
                 local installed = {}
                 local function add(list)
-                    for _, f in ipairs(list or {}) do
+                    for __, f in ipairs(list or {}) do
                         if isInstalled(f.family) then installed[#installed + 1] = f end
                     end
                 end
@@ -229,7 +229,7 @@ function FontStore:showMenu(fonts)
             end,
         },
     }
-    for _, c in ipairs(Catalog.CATEGORIES) do
+    for __, c in ipairs(Catalog.CATEGORIES) do
         local list = Catalog.byCategory(fonts, c.id)
         root[#root + 1] = {
             text = _(c.name),
@@ -284,8 +284,8 @@ function FontStore:promptSearch()
                     if q ~= "" then
                         local nv = self:knownNV()
                         local results = Catalog.search(nv.core or {}, q)
-                        for _, list in ipairs({ nv.extra or {}, self.fonts }) do
-                            for _, f in ipairs(Catalog.search(list, q)) do results[#results + 1] = f end
+                        for __, list in ipairs({ nv.extra or {}, self.fonts }) do
+                            for __, f in ipairs(Catalog.search(list, q)) do results[#results + 1] = f end
                         end
                         self:pushList(T(_("Search: %1"), q), results)
                     end
@@ -324,7 +324,7 @@ function FontStore:onFontTapped(f)
         UIManager:show(msg)
         UIManager:forceRePaint()
         local files, total, err
-        for _, license in ipairs(Catalog.LICENSE_DIRS) do
+        for __, license in ipairs(Catalog.LICENSE_DIRS) do
             local body
             body, err = httpGet(string.format(Catalog.GITHUB_DIR_URL, license, Catalog.dirName(f.family)))
             local ok, listing = pcall(rapidjson.decode, body or "")
