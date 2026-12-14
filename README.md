@@ -1,6 +1,11 @@
 # Font store (KOReader plugin)
 
-Browse about 1,900 Google Fonts on your e-reader and download them with one tap.
+Browse fonts on your e-reader and download them with one tap:
+
+- **Nico Verbruggen's e-reader fonts**: the [ebook-fonts](https://github.com/nicoverbruggen/ebook-fonts)
+  collection by the author of Kobalt (Libron, Readerly, Cartisse, NV Garamond and 40 more),
+  tuned for e-ink. Core (9) and Extra (35) collections, from the latest release.
+- **About 1,900 Google Fonts**
 
 - Browse by **Serif, Sans serif, Display, Handwriting, Monospace**, or **Search** by name
 - Installed fonts get a ✓. Tap an installed font to delete it
@@ -17,6 +22,10 @@ reinstalls). Elsewhere: `koreader/fonts/<Family>/`.
 
 ## Where fonts come from
 
+- Nico Verbruggen's fonts: the plain "NV" builds from the latest
+  [ebook-fonts release](https://github.com/nicoverbruggen/ebook-fonts/releases) (the "KF" builds
+  only add fixes for Kobo's own reader, not KOReader). List refreshed weekly. All OFL or similar;
+  please star or [sponsor](https://nicoverbruggen.be/sponsor) his work if you use them.
 - Font list: the [Fontsource API](https://fontsource.org/docs/api) (Google Fonts only), cached for 30 days.
 - Font files: the official [google/fonts](https://github.com/google/fonts) repository, unmodified.
   Most fonts are open licenses (OFL / Apache / UFL), and the license is in that repo.

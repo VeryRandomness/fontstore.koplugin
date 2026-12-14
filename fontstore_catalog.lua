@@ -54,6 +54,39 @@ function Catalog.fontFiles(listing)
     return files, total
 end
 
+-- Nico Verbruggen's ebook-fonts (the Kobalt author). We take the plain "NV" builds from the
+-- repo at the latest release tag; the "KF" zips only add fixes for Kobo's own kepub renderer.
+-- raw.githubusercontent download_urls avoid redirects, which KOReader's http doesn't follow reliably.
+Catalog.NV_RELEASE_URL = "https://api.github.com/repos/nicoverbruggen/ebook-fonts/releases/latest"
+Catalog.NV_DIR_URL = "https://api.github.com/repos/nicoverbruggen/ebook-fonts/contents/fonts/%s?ref=%s"
+Catalog.NV_COLLECTIONS = {
+    { id = "core", name = "Core collection" },
+    { id = "extra", name = "Extra collection" },
+}
+
+-- "NV_Publica_Wide-Bold.ttf" -> "NV Publica Wide" (matches the release manifest's family names)
+function Catalog.nvFamily(file_name)
+    return (file_name:gsub("%-[^%-]*%.%w+$", ""):gsub("_", " "))
+end
+
+-- Contents listing of fonts/<collection> -> families sorted by name, each with its files.
+function Catalog.groupNV(listing, collection)
+    local by_family, out = {}, {}
+    for _, file in ipairs((Catalog.fontFiles(listing))) do
+        local name = Catalog.nvFamily(file.name)
+        local f = by_family[name]
+        if not f then
+            f = { family = name, collection = collection, files = {}, size = 0 }
+            by_family[name] = f
+            out[#out + 1] = f
+        end
+        f.files[#f.files + 1] = file
+        f.size = f.size + file.size
+    end
+    table.sort(out, function(a, b) return a.family:lower() < b.family:lower() end)
+    return out
+end
+
 function Catalog.humanSize(bytes)
     if bytes >= 1024 * 1024 then return string.format("%.1f MB", bytes / 1024 / 1024) end
     return string.format("%d KB", math.ceil(bytes / 1024))

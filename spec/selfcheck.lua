@@ -23,4 +23,17 @@ assert(#files == 2 and total == 300001)
 assert(C.humanSize(2 * 1024 * 1024) == "2.0 MB" and C.humanSize(1500) == "2 KB")
 assert(C.describe(fonts[1]) == "2 weights, italic + normal")
 assert(C.describe(fonts[2]) == "1 weight, normal")
-print("ok")
+print("google ok")
+
+-- Nico Verbruggen's collection grouping
+assert(C.nvFamily("NV_Publica_Wide-Bold.ttf") == "NV Publica Wide")
+assert(C.nvFamily("Libron-BoldItalic.ttf") == "Libron")
+local nv = C.groupNV({
+    { type = "file", name = "NV_Bitter-Regular.ttf", size = 10, download_url = "a" },
+    { type = "file", name = "Libron-Bold.ttf", size = 5, download_url = "b" },
+    { type = "file", name = "NV_Bitter-Bold.ttf", size = 20, download_url = "c" },
+    { type = "file", name = "README.md", size = 1, download_url = "d" },
+}, "Core collection")
+assert(#nv == 2 and nv[1].family == "Libron" and nv[2].family == "NV Bitter")
+assert(#nv[2].files == 2 and nv[2].size == 30 and nv[2].collection == "Core collection")
+print("nv ok")

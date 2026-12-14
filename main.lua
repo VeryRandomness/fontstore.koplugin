@@ -1,7 +1,7 @@
 --[[
 Font store: browse the Google Fonts catalog (via the Fontsource API, no key needed)
-and download families straight from github.com/google/fonts into the font folder
-KOReader scans. New fonts show up in the font menu after a restart.
+and Nico Verbruggen's e-reader fonts, and download families straight from GitHub into
+the font folder KOReader scans. New fonts show up in the font menu after a restart.
 ]]
 local ConfirmBox = require("ui/widget/confirmbox")
 local DataStorage = require("datastorage")
@@ -23,6 +23,8 @@ local Catalog = require("fontstore_catalog")
 
 local CATALOG_FILE = DataStorage:getSettingsDir() .. "/fontstore_catalog.json"
 local CATALOG_MAX_AGE = 30 * 24 * 3600
+local NV_FILE = DataStorage:getSettingsDir() .. "/fontstore_nv.json"
+local NV_MAX_AGE = 7 * 24 * 3600
 
 -- Kobo sets EXT_FONT_DIR=/mnt/onboard/fonts (the usual sideload folder, survives KOReader
 -- reinstalls); elsewhere fall back to KOReader's own fonts folder. Both are scanned recursively.
@@ -90,17 +92,22 @@ function FontStore:addToMainMenu(menu_items)
     }
 end
 
-function FontStore:loadCatalog(force)
-    if not force and self.fonts then return self.fonts end
-    local attr = lfs.attributes(CATALOG_FILE)
-    if not force and attr and os.time() - attr.modification < CATALOG_MAX_AGE then
-        local ok, data = pcall(rapidjson.load, CATALOG_FILE)
-        if ok and type(data) == "table" and #data > 0 then
-            self.fonts = data
-            return data
-        end
+local function loadCache(path, max_age)
+    local attr = lfs.attributes(path)
+    if attr and os.time() - attr.modification < max_age then
+        local ok, data = pcall(rapidjson.load, path)
+        if ok and type(data) == "table" and next(data) then return data end
     end
-    return nil
+end
+
+local function saveCache(path, data)
+    local f = io.open(path, "w")
+    if f then f:write(rapidjson.encode(data)); f:close() end
+end
+
+function FontStore:loadCatalog()
+    self.fonts = self.fonts or loadCache(CATALOG_FILE, CATALOG_MAX_AGE)
+    return self.fonts
 end
 
 -- Downloads the catalog (needs network), then calls done(fonts).
@@ -117,11 +124,59 @@ function FontStore:fetchCatalog(done)
             return
         end
         table.sort(data, function(a, b) return a.family:lower() < b.family:lower() end)
-        local f = io.open(CATALOG_FILE, "w")
-        if f then f:write(rapidjson.encode(data)); f:close() end
+        saveCache(CATALOG_FILE, data)
         self.fonts = data
         done(data)
     end)
+end
+
+-- Nico Verbruggen's collections: { core = {families}, extra = {families} }, then done(nv).
+function FontStore:fetchNV(done)
+    NetworkMgr:runWhenOnline(function()
+        local msg = InfoMessage:new{ text = _("Downloading font list…") }
+        UIManager:show(msg)
+        UIManager:forceRePaint()
+        local nv, err = {}, nil
+        local body
+        body, err = httpGet(Catalog.NV_RELEASE_URL)
+        local ok, release = pcall(rapidjson.decode, body or "")
+        local tag = body and ok and type(release) == "table" and release.tag_name
+        for _, c in ipairs(tag and Catalog.NV_COLLECTIONS or {}) do
+            body, err = httpGet(string.format(Catalog.NV_DIR_URL, c.id, tag))
+            local ok2, listing = pcall(rapidjson.decode, body or "")
+            if not (body and ok2 and type(listing) == "table") then break end
+            nv[c.id] = Catalog.groupNV(listing, c.name)
+        end
+        UIManager:close(msg)
+        if not (nv.core and nv.extra) then
+            UIManager:show(InfoMessage:new{ text = T(_("Could not download the font list.\n\n%1"), err or "") })
+            return
+        end
+        saveCache(NV_FILE, nv)
+        self.nv = nv
+        done(nv)
+    end)
+end
+
+-- Whatever NV list we have on hand, even a stale cache; never hits the network.
+function FontStore:knownNV()
+    return self.nv or loadCache(NV_FILE, math.huge) or {}
+end
+
+function FontStore:showNV()
+    local function show(nv)
+        local items = {}
+        for _, c in ipairs(Catalog.NV_COLLECTIONS) do
+            items[#items + 1] = {
+                text = _(c.name),
+                mandatory = tostring(#nv[c.id]),
+                sub_item_table = self:fontItems(nv[c.id]),
+            }
+        end
+        self:pushItems(_("Nico Verbruggen's e-reader fonts"), items)
+    end
+    self.nv = self.nv or loadCache(NV_FILE, NV_MAX_AGE)
+    if self.nv then show(self.nv) else self:fetchNV(show) end
 end
 
 function FontStore:onShowFontStore()
@@ -150,6 +205,11 @@ end
 function FontStore:showMenu(fonts)
     local root = {
         {
+            -- By the author of the Kobalt reader, tuned for e-ink.
+            text = _("Nico Verbruggen's e-reader fonts"),
+            callback = function() self:showNV() end,
+        },
+        {
             text = _("Search…"),
             callback = function() self:promptSearch() end,
         },
@@ -157,9 +217,14 @@ function FontStore:showMenu(fonts)
             text = _("Installed"),
             callback = function()
                 local installed = {}
-                for _, f in ipairs(fonts) do
-                    if isInstalled(f.family) then installed[#installed + 1] = f end
+                local function add(list)
+                    for _, f in ipairs(list or {}) do
+                        if isInstalled(f.family) then installed[#installed + 1] = f end
+                    end
                 end
+                add(fonts)
+                local nv = self:knownNV()
+                add(nv.core); add(nv.extra)
                 self:pushList(_("Installed"), installed)
             end,
         },
@@ -176,6 +241,8 @@ function FontStore:showMenu(fonts)
         text = _("Refresh font list"),
         callback = function()
             UIManager:close(self.menu)
+            os.remove(NV_FILE)
+            self.nv = nil
             self:fetchCatalog(function(data) self:showMenu(data) end)
         end,
     }
@@ -190,11 +257,15 @@ function FontStore:showMenu(fonts)
     UIManager:show(self.menu)
 end
 
-function FontStore:pushList(title, list)
+function FontStore:pushItems(title, items)
     local m = self.menu
     m.item_table.title = m.title
     table.insert(m.item_table_stack, m.item_table)
-    m:switchItemTable(title, self:fontItems(list))
+    m:switchItemTable(title, items)
+end
+
+function FontStore:pushList(title, list)
+    self:pushItems(title, self:fontItems(list))
 end
 
 function FontStore:promptSearch()
@@ -211,7 +282,12 @@ function FontStore:promptSearch()
                     local q = util.trim(dialog:getInputText() or "")
                     UIManager:close(dialog)
                     if q ~= "" then
-                        self:pushList(T(_("Search: %1"), q), Catalog.search(self.fonts, q))
+                        local nv = self:knownNV()
+                        local results = Catalog.search(nv.core or {}, q)
+                        for _, list in ipairs({ nv.extra or {}, self.fonts }) do
+                            for _, f in ipairs(Catalog.search(list, q)) do results[#results + 1] = f end
+                        end
+                        self:pushList(T(_("Search: %1"), q), results)
                     end
                 end,
             },
@@ -231,6 +307,15 @@ function FontStore:onFontTapped(f)
                 self.menu:updateItems()
                 UIManager:askForRestart(_("Font deleted. Restart KOReader to update the font list?"))
             end,
+        })
+        return
+    end
+    if f.files then -- Nico Verbruggen's fonts: file list already known
+        UIManager:show(ConfirmBox:new{
+            text = T(_("%1\n%2 · %3 styles\n\nDownload %4?"), f.family, _(f.collection),
+                #f.files, Catalog.humanSize(f.size)),
+            ok_text = _("Download"),
+            ok_callback = function() NetworkMgr:runWhenOnline(function() self:download(f, f.files) end) end,
         })
         return
     end
